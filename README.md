@@ -1,0 +1,75 @@
+# xboost
+
+Xbox 下载加速器 Linux 版——[XboxDownload](https://github.com/skydevil88/XboxDownload) 的 Go 重写。
+
+单二进制、无 GUI（CLI + YAML 配置），为将来的 Web UI 预留了接口。
+
+## 原理
+
+Xbox 主机按 IP 分配下载域名：国内 IP 用 `assets1.xboxlive.cn`（有国内 CDN），国外 IP（含开了代理/加速器的用户）用 `assets1.xboxlive.com`（回源国外，慢）。xboost 在本机做两件事：
+
+1. **DNS 拦截**（UDP 53）：把 Xbox / PC 商店下载域名解析到**测速选出的最快 CDN IP**（或本机）
+2. **HTTP 302 跳转**（TCP 80）：解析到本机的域名（`assets1.xboxlive.com` 等）302 跳到 `assets1.xboxlive.cn`，锁定国内 CDN 下载
+3. 可选屏蔽 `assets-srvs.*` SRV 记录，防止主机自选 CDN 绕过
+
+支持域名组（v1）：Xbox 主机（XboxGlobal/XboxCn1/XboxCn2）+ PC 微软商店应用（XboxApp，`dl.delivery.mp.microsoft.com`）。
+
+## 安装
+
+```bash
+go build -o xboost ./cmd/xboost
+sudo install -m 755 xboost /usr/local/bin/xboost
+sudo xboost gen-config --config /etc/xboost/config.yaml
+```
+
+详细部署（systemd / setcap / 高端口 + iptables）见 [deploy/README.md](deploy/README.md)。
+
+## 使用
+
+```bash
+# 1. 测速选 IP（内置 IP 库，支持地区过滤）
+xboost speedtest --service XboxCn1 --region telecom --top 10
+
+# 2. 一键应用最快 IP 并让运行中的守护进程热重载
+xboost speedtest --service XboxCn1 --apply
+
+# 3. 补全所有 service_ips（各组用各自的 IP 库测）
+xboost speedtest --service XboxCn1 --region telecom --apply
+xboost speedtest --service XboxCn2 --region telecom --apply
+xboost speedtest --service XboxApp --apply
+xboost speedtest --service Akamai --apply-service XboxGlobal   # Akamai anycast IP → XboxGlobal
+
+# 3. 前台运行服务（或用 systemd，见 deploy/）
+xboost run
+
+# 4. 状态查看
+xboost status
+
+# 5. 更新内置 IP 库（从 GitHub / jsDelivr 镜像）
+xboost refresh
+
+# 6. 路由器场景：导出 dnsmasq/hosts 条目
+xboost export --service XboxGlobal --ip 192.168.1.10 --format dnsmasq
+```
+
+然后把 Xbox 的 DNS 指向本机即可。自定义域名映射放 `/var/lib/xboost/Host.json`，格式与用法详见 [docs/HOST-JSON.md](docs/HOST-JSON.md)。
+
+## 命令一览
+
+| 命令 | 作用 |
+|---|---|
+| `run` | 前台运行 DNS + HTTP 跳转服务（SIGHUP 热重载） |
+| `speedtest` | IP 测速（ICMP ping + Range 下载），`--apply` 写回配置 |
+| `status` | 运行状态/计数器 |
+| `refresh` | 从镜像刷新 IP 库 |
+| `export` | 导出 dnsmasq/hosts 配置（路由器用） |
+| `gen-config` | 生成带注释的配置样例 |
+
+## 开发
+
+```bash
+go test ./...        # 单测 + 集成测试（高端口）
+go vet ./...
+```
+
+架构：`internal/rules`（域名规则表）→ `internal/dnssrv`（DNS 拦截 + 不可变快照热重载）+ `internal/redir`（302 跳转）+ `internal/speedtest`（测速引擎）+ `internal/app`（编排，Web UI 接缝）。原版行为对照见 [docs/BEHAVIOR-NOTES.md](docs/BEHAVIOR-NOTES.md)。

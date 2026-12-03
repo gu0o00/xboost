@@ -1,0 +1,23 @@
+[Unit]
+Description=xboost - Xbox download accelerator
+Documentation=https://github.com/skydevil88/XboxDownload
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/xboost run --config /etc/xboost/config.yaml
+Restart=on-failure
+RestartSec=3
+# Non-root hardening alternative: run via setcap (see deploy/README.md)
+DynamicUser=no
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run /var/lib/xboost
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
