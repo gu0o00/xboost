@@ -22,7 +22,7 @@ sudo install -m 755 xboost /usr/local/bin/xboost
 sudo xboost gen-config --config /etc/xboost/config.yaml
 ```
 
-详细部署（systemd / setcap / 高端口 + iptables）见 [deploy/README.md](deploy/README.md)。
+详细部署（systemd / setcap / 高端口 + iptables / listening_ip 与 53 端口冲突）见 [deploy/README.md](deploy/README.md)。
 
 ## 使用
 

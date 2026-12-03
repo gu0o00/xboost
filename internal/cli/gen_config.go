@@ -12,12 +12,12 @@ const sampleConfig = `# xboost 配置（YAML）
 # 原理：DNS 拦截把 Xbox 下载域名指向测速选出的 CDN IP（或本机 80 端口做 302 跳转 com→cn）。
 # 用法：先把 Xbox（或路由器）的 DNS 指向本机，然后运行 xboost run。
 
-listening_ip: ""          # 监听网卡 IP；空 = 所有网卡
+listening_ip: ""          # 监听 IP；建议填本机局域网 IP，勿留空/0.0.0.0（会与 127.0.0.1:53 等本机解析器冲突，见 deploy/README.md）
 dns_enabled: true         # DNS 拦截服务（UDP 53）
 http_enabled: true        # HTTP 302 跳转服务（TCP 80）
 dns_port: 53              # 测试可改高端口
 http_port: 80
-upstream_dns: ""          # 上游 DNS；空 = 自动（resolv.conf → 114.114.114.114/8.8.8.8）
+upstream_dns: ""          # 上游 DNS；空 = 自动（resolv.conf）
 doh:
   enabled: false          # 未命中域名改用 DoH（JSON API）解析
   url: "https://1.1.1.1/dns-query"
