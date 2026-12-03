@@ -22,10 +22,10 @@ doh:
   enabled: false          # 未命中域名改用 DoH（JSON API）解析
   url: "https://1.1.1.1/dns-query"
 ipv6_domain_filter: false # AAAA 查询返回空应答，屏蔽 IPv6 下载路径
-srv_block: true           # 屏蔽 assets-srvs.* SRV 查询，防止主机自选 CDN（默认开）
+srv_block: true           # 屏蔽 4 个 SRV 域名（assets-srvs.* 等），返回空应答防主机自选 CDN（默认开）
 region: "zh-CN"           # zh-CN 时启用 com→cn 302 跳转（原版行为）
 service_ips:              # 各服务固定 IP（测速后 xboost speedtest --apply 写入）
-  XboxGlobal: ""          # assets1/2,xvcf1/2,d1/d2,dlassets/2.xboxlive.com + 4个SRV转发域名
+  XboxGlobal: ""          # assets1/2,xvcf1/2,d1/d2,dlassets/2.xboxlive.com
   XboxCn1: ""             # assets1/2,d1/d2.xboxlive.cn
   XboxCn2: ""             # dlassets/2.xboxlive.cn
   XboxApp: ""             # dl.delivery.mp.microsoft.com（PC 微软商店应用）
