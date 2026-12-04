@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -20,6 +21,37 @@ func PinnedTransport(ip net.IP, port int, timeout time.Duration) *http.Transport
 		DisableCompression:    true,
 		MaxIdleConns:          1,
 		ResponseHeaderTimeout: timeout,
+	}
+}
+
+func bindProbeDial(ctx context.Context, transport *http.Transport) func() {
+	ctx, cancel := context.WithCancel(ctx)
+	dial := transport.DialContext
+	var mu sync.Mutex
+	var pending sync.WaitGroup
+	// net/http detaches pending dials from request cancellation.
+	transport.DialContext = func(_ context.Context, network, addr string) (net.Conn, error) {
+		mu.Lock()
+		if err := ctx.Err(); err != nil {
+			mu.Unlock()
+			return nil, err
+		}
+		pending.Add(1)
+		mu.Unlock()
+		defer pending.Done()
+		conn, err := dial(ctx, network, addr)
+		if err == nil && ctx.Err() != nil {
+			_ = conn.Close()
+			return nil, ctx.Err()
+		}
+		return conn, err
+	}
+	return func() {
+		mu.Lock()
+		cancel()
+		mu.Unlock()
+		pending.Wait()
+		transport.CloseIdleConnections()
 	}
 }
 

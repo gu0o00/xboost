@@ -41,6 +41,7 @@ async function api(path, options = {}, current = session) {
 }
 
 function signOut(message = '') {
+  resetSpeedtest(session);
   session = null;
   clearTimeout(statusTimer);
   previous = null;
@@ -60,6 +61,8 @@ function signOut(message = '') {
   $('password').focus();
   resetLogs();
   resetSettings();
+  $('service-directory').replaceChildren();
+  $('service-directory-message').textContent = '';
   showPage('overview');
 }
 
@@ -261,7 +264,11 @@ function showPage(name) {
   }
   logGeneration++;
   queueLogs(0);
-  if (name === 'settings' && !settingsRevision) loadSettings();
+  showSpeedtestPage(name === 'speedtest');
+  if (name === 'settings') {
+    if (!settingsRevision) loadSettings();
+    if (!$('service-directory').childElementCount) showServiceDirectory();
+  }
 }
 for (const button of document.querySelectorAll('[data-page]'))
   button.addEventListener('click', () => showPage(button.dataset.page));
@@ -349,6 +356,56 @@ let settingsBusy = false;
 let settingsConflict = false;
 const serviceInputs = [...document.querySelectorAll('[data-service]')];
 const settingsUnavailable = '配置不可用。请检查配置文件和目录权限、Host.json 及服务日志。';
+
+function loadServiceCatalog(current) {
+  current.serviceCatalog ??= (async () => {
+    const response = await api('services', {}, current);
+    if (!response.ok) throw new Error('service catalog unavailable');
+    return response.json();
+  })().catch(error => {
+    current.serviceCatalog = null;
+    throw error;
+  });
+  return current.serviceCatalog;
+}
+
+function serviceDomainDetails(service) {
+  const details = document.createElement('details');
+  details.className = 'service-guide';
+  const summary = details.appendChild(document.createElement('summary'));
+  summary.textContent = `${service.key} · ${service.label}`;
+  const description = details.appendChild(document.createElement('p'));
+  description.textContent = service.description;
+  for (const [label, domains] of [
+    ['下载映射域名', service.hosts],
+    ['跳转别名（依配置）', service.redirect_hosts],
+    ['屏蔽域名', service.blocked_hosts],
+  ]) {
+    if (!domains.length) continue;
+    const heading = details.appendChild(document.createElement('h3'));
+    heading.textContent = label;
+    const list = details.appendChild(document.createElement('ul'));
+    for (const domain of domains) {
+      const item = list.appendChild(document.createElement('li'));
+      item.textContent = domain;
+    }
+  }
+  return details;
+}
+
+async function showServiceDirectory() {
+  const current = session;
+  if (!current) return;
+  $('service-directory-message').textContent = '正在读取服务说明…';
+  try {
+    const catalog = await loadServiceCatalog(current);
+    if (session !== current || $('service-directory').childElementCount) return;
+    $('service-directory').replaceChildren(...catalog.services.map(serviceDomainDetails));
+    $('service-directory-message').textContent = '';
+  } catch {
+    if (session === current) $('service-directory-message').textContent = '服务说明读取失败。';
+  }
+}
 
 function settingsControls() {
   $('settings-fields').disabled = settingsBusy || !settingsRevision;
@@ -440,4 +497,338 @@ $('settings-form').addEventListener('submit', async event => {
       settingsControls();
     }
   }
+});
+
+const speedtestRegions = {
+  telecom: '电信', unicom: '联通', mobile: '移动', hk: '香港', tw: '台湾',
+  jp: '日本', kr: '韩国', sg: '新加坡',
+};
+const speedtestStates = {
+  running: '测速中', cancelling: '正在取消…', completed: '已完成', cancelled: '已取消', failed: '测速超时',
+};
+const speedtestErrors = {
+  job_busy: '已有测速任务在运行，请等待或取消。', no_candidates: '此筛选条件下没有可测候选，请调整地区。',
+  benchmark_unavailable: '此服务组暂无可用测试文件。', benchmark_failed: '无法读取测速候选，请检查服务器的 IP 库。',
+  candidates_changed: '候选数量已变化，请重新核对后开始。',
+  job_not_found: '该轮结果已被替换，请查看最近一轮。', job_not_running: '该轮测速已结束。',
+  result_unusable: '该条结果不能应用。', config_conflict: '配置已变化，未应用。请重新选择结果并核对当前 IP。',
+  config_unavailable: settingsUnavailable,
+};
+
+function speedtestView(current) {
+  return current.speedtest ??= { job: null, catalog: null, ready: false, visit: 0 };
+}
+
+function speedtestActive(job) {
+  return job?.state === 'running' || job?.state === 'cancelling';
+}
+
+function resetSpeedtest(current) {
+  clearTimeout(current?.speedtest?.timer);
+  $('speedtest-confirm').close();
+  $('speedtest-start-dialog').close();
+  $('speedtest-start-summary').textContent = '';
+  $('speedtest-form').reset();
+  $('speedtest-confirm-value').textContent = '';
+  $('speedtest-results').replaceChildren();
+  $('speedtest-domains').replaceChildren();
+  $('speedtest-service').replaceChildren();
+  $('speedtest-region').replaceChildren(new Option('全部', ''));
+  $('speedtest-carrier').replaceChildren(new Option('全部', ''));
+  $('speedtest-preview').textContent = '';
+  $('speedtest-state').textContent = '暂无测速结果。';
+  $('speedtest-message').textContent = '';
+  $('speedtest-source').textContent = '';
+  $('speedtest-result-table').hidden = true;
+  $('speedtest-progress').hidden = true;
+  $('speedtest-counts').textContent = '';
+  $('speedtest-running').hidden = true;
+  $('speedtest-active').replaceChildren();
+  renderSpeedtestControls({});
+}
+
+function selectedSpeedtestService(view) {
+  return view.catalog?.services.find(service => service.key === $('speedtest-service').value);
+}
+
+function renderSpeedtestControls(view) {
+  const active = speedtestActive(view.job);
+  for (const id of ['service', 'carrier', 'region', 'concurrency', 'timeout']) {
+    $('speedtest-' + id).disabled = !view.catalog || active || !!view.busy;
+  }
+  $('speedtest-start').disabled = !view.ready || !view.candidates?.count || active || !!view.busy;
+  $('speedtest-cancel').disabled = view.job?.state !== 'running' || !!view.busy;
+  for (const button of $('speedtest-results').querySelectorAll('button')) button.disabled = !!view.busy;
+}
+
+function renderSpeedtestSelection(view) {
+  const selected = selectedSpeedtestService(view);
+  if (!selected) return;
+  $('speedtest-source').textContent = selected.profile
+    ? `${selected.description} 测速配置：${selected.profile}`
+    : `${selected.description} 暂无可用测试文件，仍可在配置页手动设置 IP。`;
+  $('speedtest-domains').replaceChildren(serviceDomainDetails(selected));
+  renderSpeedtestControls(view);
+}
+
+function selectedSpeedtestFilters() {
+  return Object.fromEntries(['service', 'carrier', 'region'].map(key => [key, $('speedtest-' + key).value]));
+}
+
+async function previewSpeedtestCandidates(current) {
+  const view = speedtestView(current);
+  const request = {};
+  view.previewRequest = request;
+  view.candidates = null;
+  const output = $('speedtest-preview');
+  renderSpeedtestControls(view);
+  if (!selectedSpeedtestService(view)?.profile) {
+    output.textContent = '';
+    return;
+  }
+  output.textContent = '正在计算候选数量…';
+  try {
+    const response = await api('speedtests/candidates?' + new URLSearchParams(selectedSpeedtestFilters()), {}, current);
+    if (!response.ok) throw new Error('preview unavailable');
+    const preview = await response.json();
+    if (session !== current || view.previewRequest !== request) return;
+    view.candidates = preview;
+    output.textContent = preview.count
+      ? `符合条件：${number.format(preview.count)} 个 IP · 最多读取 ${number.format(preview.max_body_bytes / (2 ** 20))} MiB 响应体`
+      : '没有符合条件的 IP，请调整运营商或地区。';
+    renderSpeedtestControls(view);
+  } catch {
+    if (session === current && view.previewRequest === request) output.textContent = '无法读取候选，请重试。';
+  }
+}
+
+async function showSpeedtestPage(show) {
+  const current = session;
+  if (!current) return;
+  const view = speedtestView(current);
+  view.visit++;
+  clearTimeout(view.timer);
+  if (!show) return;
+  refreshSpeedtest(current);
+  if (view.catalog) {
+    previewSpeedtestCandidates(current);
+    return;
+  }
+  try {
+    const catalog = await loadServiceCatalog(current);
+    if (session !== current || view.catalog) return;
+    view.catalog = catalog;
+    $('speedtest-service').replaceChildren(...catalog.services.map(service => new Option(`${service.key} · ${service.label}`, service.key)));
+    $('speedtest-region').replaceChildren(new Option('全部', ''), ...catalog.regions.map(key => new Option(speedtestRegions[key] || key, key)));
+    $('speedtest-carrier').replaceChildren(new Option('全部', ''), ...catalog.carriers.map(key => new Option(speedtestRegions[key] || key, key)));
+    renderSpeedtestSelection(view);
+    if (page === 'speedtest') previewSpeedtestCandidates(current);
+  } catch {
+    if (session === current && page === 'speedtest') $('speedtest-message').textContent = '服务说明读取失败，请重新读取。';
+  }
+}
+
+async function refreshSpeedtest(current) {
+  const view = speedtestView(current);
+  if (session !== current || page !== 'speedtest' || view.reading || view.busy) return;
+  clearTimeout(view.timer);
+  const sinceRead = performance.now() - (view.lastRead ?? -Infinity);
+  if (sinceRead < 1000) {
+    view.timer = setTimeout(() => refreshSpeedtest(current), 1000 - sinceRead);
+    return;
+  }
+  view.lastRead = performance.now();
+  const visit = view.visit;
+  view.reading = true;
+  try {
+    const cursor = view.job ? '?' + new URLSearchParams({job_id: view.job.id, after: view.job.next_cursor}) : '';
+    const response = await api('speedtests/current' + cursor, {}, current);
+    if (!response.ok) throw new Error('status unavailable');
+    const { job } = await response.json();
+    if (session !== current || visit !== view.visit) return;
+    view.ready = true;
+    updateSpeedtestJob(view, job);
+  } catch {
+    if (session === current && visit === view.visit) {
+      view.ready = false;
+      $('speedtest-state').textContent = '无法读取测速状态，显示上次结果。';
+      renderSpeedtestControls(view);
+    }
+  } finally {
+    view.reading = false;
+    if (session === current && page === 'speedtest' && !view.busy) {
+      view.timer = setTimeout(() => refreshSpeedtest(current), visit !== view.visit ? 0 : 1000);
+    }
+  }
+}
+
+function updateSpeedtestJob(view, job) {
+  const previous = view.job;
+  const reset = previous?.id !== job?.id || job?.next_cursor < previous?.next_cursor;
+  if (!view.rows || reset) view.rows = new Map();
+  view.job = job;
+  const state = job
+    ? `${job.service} · ${speedtestStates[job.state]} · 共 ${job.total} 个 IP · ${job.concurrency} 并发 · 单 IP ${job.timeout_seconds} 秒`
+    : '暂无测速结果。';
+  if ($('speedtest-state').textContent !== state) $('speedtest-state').textContent = state;
+  const progress = $('speedtest-progress');
+  progress.hidden = !job;
+  progress.max = job?.total || 1;
+  progress.value = job?.completed || 0;
+  $('speedtest-counts').textContent = job
+    ? `已完成 ${job.completed} / ${job.total} · 排队 ${job.queued} · 进行中 ${job.active.length} · 成功 ${job.succeeded} · 失败 ${job.failed}${job.untested ? ` · 未完成 ${job.untested}` : ''}`
+    : '';
+  $('speedtest-running').hidden = !job?.active.length;
+  $('speedtest-active').replaceChildren(...(job?.active || []).map(probe => {
+    const item = document.createElement('li');
+    item.textContent = probe.ip;
+    return item;
+  }));
+
+  const added = [];
+  for (const result of job?.results || []) {
+    if (view.rows.has(result.id)) continue;
+    view.rows.set(result.id, result);
+    added.push(result);
+  }
+  const rank = job?.state === 'completed' && (reset || previous?.state !== 'completed' || added.length > 0);
+  const ordered = rank ? [...view.rows.values()].sort((a, b) => (
+    Number(!!a.error) - Number(!!b.error) || b.speed_mibps - a.speed_mibps || a.id - b.id
+  )) : added;
+  const rows = document.createDocumentFragment();
+  for (const result of ordered) rows.append(speedtestResultElement(job, result));
+  if (reset || rank) $('speedtest-results').replaceChildren(rows);
+  else $('speedtest-results').append(rows);
+  $('speedtest-result-table').hidden = view.rows.size === 0;
+  renderSpeedtestControls(view);
+}
+
+function speedtestResultElement(job, result) {
+  const row = document.createElement('tr');
+  const display = value => value == null ? '—' : number.format(value);
+  const outcome = result.error === 'timeout' ? '超时' : result.error ? '下载失败' : '成功';
+  for (const value of [result.ip, result.location || '—', result.error ? '—' : display(result.speed_mibps),
+    display(result.rtt_ms), display(result.ttl), display(result.bytes), outcome]) {
+    row.insertCell().textContent = value;
+  }
+  const action = row.insertCell();
+  if (job.state === 'completed' && !result.error) {
+    const button = action.appendChild(document.createElement('button'));
+    button.type = 'button';
+    button.textContent = '应用';
+    button.setAttribute('aria-label', `应用 ${result.ip} 到 ${job.service}`);
+    button.addEventListener('click', () => previewSpeedtestApply(job, result));
+  } else {
+    action.textContent = '—';
+  }
+  return row;
+}
+
+async function speedtestAction(action) {
+  if (!session) return;
+  const current = session;
+  const view = speedtestView(current);
+  if (view.busy) return;
+  view.busy = true;
+  view.visit++;
+  clearTimeout(view.timer);
+  renderSpeedtestControls(view);
+  $('speedtest-message').textContent = '';
+  try {
+    await action(current, view);
+  } catch {
+    if (session === current) $('speedtest-message').textContent = '请求失败，请重新读取以确认当前状态。';
+  } finally {
+    if (session === current) {
+      view.busy = false;
+      renderSpeedtestControls(view);
+      refreshSpeedtest(current);
+    }
+  }
+}
+
+async function reportSpeedtestError(response, current) {
+  const { error } = await response.json();
+  if (session === current) $('speedtest-message').textContent = speedtestErrors[error] || '测速请求失败。';
+  return error;
+}
+
+function markSettingsOutdated() {
+  if (!settingsRevision) return;
+  settingsConflict = true;
+  $('settings-message').textContent = '配置已变化。当前输入已保留；重新读取会替换表单内容。';
+  settingsControls();
+}
+
+function previewSpeedtestApply(job, result) {
+  speedtestAction(async (current, view) => {
+    const visit = view.visit;
+    const response = await api('settings', {}, current);
+    if (!response.ok) { await reportSpeedtestError(response, current); return; }
+    const mapping = await response.json();
+    if (session !== current || page !== 'speedtest' || visit !== view.visit || view.job?.id !== job.id) return;
+    view.confirm = { job, result, revision: response.headers.get('ETag') };
+    $('speedtest-confirm-value').textContent = `${job.service}：${mapping.service_ips[job.service] || '未设置显式 IP'} → ${result.ip}`;
+    $('speedtest-confirm').showModal();
+  });
+}
+
+for (const filter of ['service', 'carrier', 'region']) {
+  $('speedtest-' + filter).addEventListener('change', () => {
+    if (!session) return;
+    if (filter === 'service') renderSpeedtestSelection(speedtestView(session));
+    previewSpeedtestCandidates(session);
+  });
+}
+$('speedtest-refresh').addEventListener('click', () => showSpeedtestPage(true));
+$('speedtest-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!session || $('speedtest-start').disabled) return;
+  const view = speedtestView(session);
+  const pending = {
+    ...selectedSpeedtestFilters(), expected_count: view.candidates.count,
+    concurrency: $('speedtest-concurrency').valueAsNumber, timeout_seconds: $('speedtest-timeout').valueAsNumber,
+  };
+  view.pendingStart = pending;
+  $('speedtest-start-summary').textContent = `${pending.service} · ${pending.expected_count} 个 IP · ${pending.concurrency} 并发 · 单 IP ${pending.timeout_seconds} 秒 · 最多读取 ${number.format(view.candidates.max_body_bytes / (2 ** 20))} MiB 响应体`;
+  $('speedtest-start-dialog').showModal();
+});
+$('speedtest-start-back').addEventListener('click', () => $('speedtest-start-dialog').close());
+$('speedtest-start-confirm').addEventListener('click', () => {
+  if (!session || !$('speedtest-start-dialog').open) return;
+  const body = JSON.stringify(speedtestView(session).pendingStart);
+  $('speedtest-start-dialog').close();
+  speedtestAction(async (current, view) => {
+    const response = await api('speedtests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, current);
+    if (!response.ok) {
+      const error = await reportSpeedtestError(response, current);
+      if (session === current && (error === 'candidates_changed' || error === 'no_candidates')) previewSpeedtestCandidates(current);
+      return;
+    }
+    const { job } = await response.json();
+    if (session === current) updateSpeedtestJob(view, job);
+  });
+});
+$('speedtest-cancel').addEventListener('click', () => {
+  speedtestAction(async (current, view) => {
+    const response = await api('speedtests/' + encodeURIComponent(view.job.id), { method: 'DELETE' }, current);
+    if (!response.ok) await reportSpeedtestError(response, current);
+  });
+});
+$('speedtest-confirm-cancel').addEventListener('click', () => $('speedtest-confirm').close());
+$('speedtest-confirm-apply').addEventListener('click', () => {
+  const { job, result, revision } = speedtestView(session).confirm;
+  $('speedtest-confirm').close();
+  speedtestAction(async current => {
+    const response = await api('speedtests/' + encodeURIComponent(job.id) + '/apply', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'If-Match': revision },
+      body: JSON.stringify({ result_id: result.id }),
+    }, current);
+    if (response.status === 204) {
+      $('speedtest-message').textContent = `已应用 ${result.ip} 到 ${job.service}，配置已热生效。`;
+      markSettingsOutdated();
+    } else if (await reportSpeedtestError(response, current) === 'config_conflict' && session === current) {
+      markSettingsOutdated();
+    }
+  });
 });

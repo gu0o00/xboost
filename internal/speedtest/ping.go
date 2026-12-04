@@ -1,6 +1,7 @@
 package speedtest
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -20,6 +21,13 @@ type PingResult struct {
 
 // Ping sends one ICMP echo to ip and waits up to timeout.
 func Ping(ip net.IP, timeout time.Duration) PingResult {
+	return pingContext(context.Background(), ip, timeout)
+}
+
+func pingContext(ctx context.Context, ip net.IP, timeout time.Duration) PingResult {
+	if err := ctx.Err(); err != nil {
+		return PingResult{Err: err}
+	}
 	if ip.To4() == nil {
 		return PingResult{Err: fmt.Errorf("icmp ping supports IPv4 only in v1")}
 	}
@@ -28,6 +36,8 @@ func Ping(ip net.IP, timeout time.Duration) PingResult {
 		return PingResult{Err: fmt.Errorf("icmp listen: %w", err)}
 	}
 	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 
 	msg := &icmp.Message{
 		Type: ipv4.ICMPTypeEcho, Code: 0,

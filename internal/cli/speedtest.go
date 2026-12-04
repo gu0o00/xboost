@@ -5,25 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"sort"
 	"strconv"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"xboost/internal/ipdata"
-	"xboost/internal/rules"
 	"xboost/internal/speedtest"
 )
-
-// testFiles are the v1 CDN test URLs, ported from SpeedTestDataBuilder.cs
-// (Xbox-related only; plain URLs, no store-API identifiers).
-var testFiles = map[string]string{
-	"XboxCn1": "http://assets1.xboxlive.cn/Z/routing/extraextralarge.txt",
-	"XboxCn2": "http://dlassets.xboxlive.cn/public/content/0044aef3-bd7e-4478-8782-6191546dcd9a/f6585e19-765c-49c3-ba77-326c3766e05a/1.0.4.0.60281fce-b9c0-49f6-a2b6-027abad22637/ACBF_1.0.4.0_x64__b6krnev7r9sf8",
-	"XboxApp": "http://dl.delivery.mp.microsoft.com/filestreamingservice/files/efaef2c2-4a7e-4b53-a812-9ce63a755387?P1=1735689600&P2=404&P3=2&P4=xXXXXX",
-	"Akamai":  "http://xvcf1.xboxlive.com/Z/routing/extraextralarge.txt",
-}
 
 func newSpeedtestCmd() *cobra.Command {
 	var (
@@ -51,15 +40,11 @@ func newSpeedtestCmd() *cobra.Command {
 			if service == "all" {
 				return fmt.Errorf("use per-service runs: XboxCn1, XboxCn2, XboxApp (own IP lists); Akamai + --apply-service XboxGlobal (Akamai anycast)")
 			}
-			url, ok := testFiles[service]
+			profile, ok := speedtest.LookupProfile(service)
 			if !ok {
 				return fmt.Errorf("unknown --service %q (XboxCn1|XboxCn2|XboxApp|Akamai)", service)
 			}
-			listName := service
-			if service == "Akamai" {
-				listName = "AkamaiV2"
-			}
-			list, err := ipdata.Load(cfg.DataDir, listName)
+			list, err := ipdata.Load(cfg.DataDir, profile.List)
 			if err != nil {
 				return err
 			}
@@ -72,11 +57,11 @@ func newSpeedtestCmd() *cobra.Command {
 			if len(list.Entries) == 0 {
 				return fmt.Errorf("no candidate IPs after filtering")
 			}
-			fmt.Fprintf(os.Stderr, "testing %d IPs from %s against %s\n", len(list.Entries), listName, url)
+			fmt.Fprintf(os.Stderr, "testing %d IPs from %s against %s\n", len(list.Entries), profile.List, profile.URL)
 
 			runner := &speedtest.Runner{
 				Entries:     list.Entries,
-				URL:         url,
+				URL:         profile.URL,
 				Concurrency: concurrency,
 				Timeout:     timeout,
 			}
@@ -162,6 +147,3 @@ func trimSpace(s string) string {
 	}
 	return s
 }
-
-var _ = sort.Ints
-var _ = rules.Keys

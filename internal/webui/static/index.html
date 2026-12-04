@@ -31,6 +31,7 @@
       <nav class="navigation" aria-label="管理页面">
         <button type="button" data-page="overview" aria-current="page">总览</button>
         <button type="button" data-page="logs">实时日志</button>
+        <button type="button" data-page="speedtest">测速</button>
         <button type="button" data-page="settings">配置</button>
       </nav>
       <section id="overview" aria-labelledby="overview-title">
@@ -81,6 +82,61 @@
           </div>
         </section>
       </section>
+      <section id="speedtest" hidden aria-labelledby="speedtest-title">
+        <div class="page-heading">
+          <div><p class="eyebrow">下载加速</p><h1 id="speedtest-title">CDN 测速</h1></div>
+          <button type="button" class="quiet" id="speedtest-refresh">重新读取</button>
+        </div>
+        <section class="panel speedtest-controls">
+          <h2>选择测速范围</h2>
+          <p class="muted">测速由运行 xboost 的服务器执行。符合筛选的候选全部测速，不会自动改动配置。</p>
+          <form id="speedtest-form" method="post">
+            <div class="toolbar">
+              <label>服务组 <select id="speedtest-service" disabled></select></label>
+              <label>运营商 <select id="speedtest-carrier" disabled><option value="">全部</option></select></label>
+              <label>地区 <select id="speedtest-region" disabled><option value="">全部</option></select></label>
+              <label>并发数 <input id="speedtest-concurrency" type="number" min="1" max="4" step="1" value="2" required disabled></label>
+              <label>单 IP 超时（秒） <input id="speedtest-timeout" type="number" min="1" max="30" step="1" value="6" required disabled></label>
+              <button type="submit" id="speedtest-start" class="primary" disabled>开始测速</button>
+              <button type="button" id="speedtest-cancel" class="quiet" disabled>取消测速</button>
+            </div>
+          </form>
+          <p id="speedtest-source" class="message"></p>
+          <p id="speedtest-preview" class="message" role="status"></p>
+          <div id="speedtest-domains"></div>
+        </section>
+        <section class="panel speedtest-report" aria-labelledby="speedtest-report-title">
+          <h2 id="speedtest-report-title">最近一轮结果</h2>
+          <p id="speedtest-state" class="message" role="status">暂无测速结果。</p>
+          <progress id="speedtest-progress" class="speedtest-progress" max="1" value="0" aria-label="测速完成进度" hidden></progress>
+          <p id="speedtest-counts" class="muted"></p>
+          <div id="speedtest-running" class="speedtest-running" hidden><span>进行中的 IP</span><ul id="speedtest-active"></ul></div>
+          <p id="speedtest-message" class="message" role="status"></p>
+          <div id="speedtest-result-table" class="table-scroll" tabindex="0" role="region" aria-label="测速结果" hidden>
+            <table class="speedtest-table">
+              <thead><tr><th scope="col">IP</th><th scope="col">地区</th><th scope="col">速率 (MiB/s)</th><th scope="col">延迟 (ms)</th><th scope="col">TTL</th><th scope="col">下载量 (字节)</th><th scope="col">结果</th><th scope="col">操作</th></tr></thead>
+              <tbody id="speedtest-results"></tbody>
+            </table>
+          </div>
+        </section>
+        <dialog id="speedtest-start-dialog" aria-labelledby="speedtest-start-title">
+          <h2 id="speedtest-start-title">确认开始全量测速</h2>
+          <p id="speedtest-start-summary"></p>
+          <div class="toolbar">
+            <button type="button" class="quiet" id="speedtest-start-back" autofocus>返回</button>
+            <button type="button" class="primary" id="speedtest-start-confirm">确认开始</button>
+          </div>
+        </dialog>
+        <dialog id="speedtest-confirm" aria-labelledby="speedtest-confirm-title">
+          <h2 id="speedtest-confirm-title">应用测速结果</h2>
+          <p id="speedtest-confirm-value"></p>
+          <p class="muted">只修改此服务组的显式 IP 覆盖，保存后立即生效。</p>
+          <div class="toolbar">
+            <button type="button" id="speedtest-confirm-cancel" class="quiet" autofocus>返回</button>
+            <button type="button" id="speedtest-confirm-apply" class="primary">确认应用</button>
+          </div>
+        </dialog>
+      </section>
       <section id="settings" hidden aria-labelledby="settings-title">
         <div class="page-heading"><div><p class="eyebrow">映射管理</p><h1 id="settings-title">配置</h1></div></div>
         <form class="panel settings-form" id="settings-form" method="post">
@@ -106,6 +162,12 @@
           <p id="settings-message" class="message" role="status"></p>
           <p class="muted setting-help">监听地址、上游 DNS、日志级别和 Web 登录密码请在 YAML 中修改后重启；不要同时用其他工具编辑同一份配置。</p>
         </form>
+        <section class="panel service-directory" aria-labelledby="service-directory-title">
+          <h2 id="service-directory-title">服务组与域名</h2>
+          <p class="muted">下列为内置规则，实际应答也可能受当前配置及 Host.json 影响。</p>
+          <p id="service-directory-message" class="message" role="status"></p>
+          <div id="service-directory"></div>
+        </section>
       </section>
     </div>
   </main>

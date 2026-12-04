@@ -105,7 +105,11 @@ func newRunCmd() *cobra.Command {
 			web := webui.New(a, authority, cfg.Web.Password, lan)
 			web.RegisterLogs(logs)
 			web.RegisterSettings()
-			return runWithWeb(ctx, func(ctx context.Context) error { return a.Run(ctx, runDir) }, func(ctx context.Context) error { return web.Serve(ctx, listener) })
+			web.RegisterServices()
+			return runWithWeb(ctx, func(ctx context.Context) error { return a.Run(ctx, runDir) }, func(ctx context.Context) error {
+				web.RegisterSpeedtests(ctx, cfg.DataDir)
+				return web.Serve(ctx, listener)
+			})
 		},
 	}
 	cmd.Flags().StringVar(&advertiseIP, "advertise-ip", "", "local IP advertised for redirect domains (auto-detected by default)")

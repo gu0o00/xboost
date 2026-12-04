@@ -23,7 +23,7 @@ func (s *Server) RegisterSettings() {
 func (s *Server) readSettings(w http.ResponseWriter, _ *http.Request) {
 	cfg, rev, err := s.app.ReadMappingConfig()
 	if err != nil {
-		settingsError(w, 503, "config_unavailable")
+		writeAPIError(w, 503, "config_unavailable")
 		return
 	}
 	w.Header().Set("ETag", `"`+rev+`"`)
@@ -33,46 +33,46 @@ func (s *Server) readSettings(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Values("Origin")
 	if len(origin) != 1 || origin[0] != s.origin {
-		settingsError(w, 403, "forbidden_origin")
+		writeAPIError(w, 403, "forbidden_origin")
 		return
 	}
 	match := r.Header.Values("If-Match")
 	if len(match) == 0 {
-		settingsError(w, 428, "missing_revision")
+		writeAPIError(w, 428, "missing_revision")
 		return
 	}
 	if len(match) != 1 || !validRevision(match[0]) {
-		settingsError(w, 400, "invalid_config")
+		writeAPIError(w, 400, "invalid_config")
 		return
 	}
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "application/json" {
-		settingsError(w, 415, "unsupported_media_type")
+		writeAPIError(w, 415, "unsupported_media_type")
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, settingsBodyLimit))
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			settingsError(w, 413, "body_too_large")
+			writeAPIError(w, 413, "body_too_large")
 		} else {
-			settingsError(w, 400, "invalid_config")
+			writeAPIError(w, 400, "invalid_config")
 		}
 		return
 	}
 	next, err := decodeSettings(data)
 	if err != nil {
-		settingsError(w, 400, "invalid_config")
+		writeAPIError(w, 400, "invalid_config")
 		return
 	}
 	rev, err := s.app.UpdateMappingConfig(next, match[0][1:65])
 	switch {
 	case errors.Is(err, app.ErrInvalidMappingConfig):
-		settingsError(w, 400, "invalid_config")
+		writeAPIError(w, 400, "invalid_config")
 	case errors.Is(err, app.ErrConfigConflict):
-		settingsError(w, 409, "config_conflict")
+		writeAPIError(w, 409, "config_conflict")
 	case err != nil:
-		settingsError(w, 503, "config_unavailable")
+		writeAPIError(w, 503, "config_unavailable")
 	default:
 		w.Header().Set("ETag", `"`+rev+`"`)
 		w.WriteHeader(http.StatusNoContent)
@@ -88,7 +88,7 @@ func validRevision(tag string) bool {
 	return err == nil && strings.ToLower(inner) == inner
 }
 
-func settingsError(w http.ResponseWriter, code int, kind string) {
+func writeAPIError(w http.ResponseWriter, code int, kind string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	writeJSON(w, map[string]string{"error": kind})
