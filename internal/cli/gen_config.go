@@ -34,6 +34,13 @@ host_file: /var/lib/xboost/Host.json  # 自定义域名映射（兼容原版格�
 log_level: info           # debug|info|warn|error
 log_file: ""              # 空 = stderr
 data_dir: /var/lib/xboost # IP 库下载目录
+
+# WebUI 默认关闭；填写密码并 chmod 600 后，用 xboost run --web 启用。
+# web:
+#   bind: "127.0.0.1"      # 0.0.0.0 仅用于可信局域网（HTTP 明文）
+#   port: 29880
+#   host: ""               # 绑定 0.0.0.0 时填写访问用的局域网 IP 或主机名
+#   password: ""           # 唯一登录凭据，不设用户名
 `
 
 func newGenConfigCmd() *cobra.Command {

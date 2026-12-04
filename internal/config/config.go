@@ -43,6 +43,7 @@ type Config struct {
 	LogLevel         string            `yaml:"log_level"`
 	LogFile          string            `yaml:"log_file"`
 	DataDir          string            `yaml:"data_dir"`
+	Web              Web               `yaml:"web,omitempty"`
 }
 
 // Default returns the built-in defaults.
@@ -69,6 +70,7 @@ func Default() *Config {
 		LogLevel:    "info",
 		LogFile:     "",
 		DataDir:     DefaultDataDir,
+		Web:         Web{Bind: "127.0.0.1", Port: 29880},
 	}
 }
 
@@ -76,18 +78,26 @@ func Default() *Config {
 // A missing file returns the defaults (with the path recorded via error only
 // when it exists but is unreadable); callers decide whether that is fatal.
 func Load(path string) (*Config, error) {
-	cfg := Default()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return cfg, nil
+			return Default(), nil
 		}
 		return nil, fmt.Errorf("read config: %w", err)
 	}
+	cfg, err := Decode(data)
+	if err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
+	return cfg, nil
+}
+
+func Decode(data []byte) (*Config, error) {
+	cfg := Default()
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(cfg); err != nil {
-		return nil, fmt.Errorf("parse config %s: %w", path, err)
+		return nil, fmt.Errorf("invalid YAML or unknown configuration field")
 	}
 	// ensure map non-nil when the YAML omitted service_ips
 	if cfg.ServiceIPs == nil {
@@ -148,6 +158,9 @@ func (c *Config) Save(path string) error {
 	data, err := yaml.Marshal(c)
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
+	}
+	if c.Web.Password != "" {
+		return savePrivateConfig(path, data)
 	}
 	return os.WriteFile(path, data, 0o644)
 }

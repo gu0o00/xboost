@@ -65,6 +65,43 @@ iptables -t nat -A PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 8080
 - 上游自动探测会跳过回环 nameserver（不会自己查自己）；但 `/etc/resolv.conf` 若只剩 `127.0.0.1`，自动上游会落到 `127.0.0.53` 存根（若仍在运行）或 `114.114.114.114` / `8.8.8.8` 兜底——建议显式配置 `upstream_dns`
 - 可用性绑定：xboost 停止则本机 DNS 一起断（resolv.conf 无其他 nameserver 兜底时）。systemd unit 已带 `Restart=on-failure`
 
+## Web 管理台
+
+默认不启动。把 `web.password` 添加到 `config.yaml` 并将文件权限设置为 `0600`，再用 `xboost run --web` 启用。密码明文写入文件，不要提交配置或将其放入公开备份。对于本机或 SSH 转发，使用：
+
+```yaml
+web:
+  bind: "127.0.0.1"
+  port: 29880
+  password: "替换为自己的密码"
+```
+
+浏览器打开 `http://127.0.0.1:29880/`。远程访问这一路径时可在管理机器运行 `ssh -L 29880:127.0.0.1:29880 xboost-host`，再打开同一个地址。可信局域网直连示例（将 IP 改为服务器的实际 LAN 地址）：
+
+```yaml
+web:
+  bind: "0.0.0.0"
+  host: "192.168.1.10"
+  port: 29880
+  password: "替换为自己的密码"
+```
+
+从允许的设备用 `http://192.168.1.10:29880/` 访问。`web.host` 必须匹配访问地址，不含端口；`web.bind` 独立于 DNS/302 的 `listening_ip`。局域网 HTTP 不加密，能监听流量的一方可以重用凭据；防火墙只允许可信管理网段访问此端口，不要公网转发。
+
+### systemd 启用与写权限
+
+默认 unit 保持不变。需启用时，用 `sudo systemctl edit xboost` 添加下列 drop-in：
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/xboost run --config /etc/xboost/config.yaml --web
+```
+
+确认文件仍为 `0600` 且服务账户能读取，再重启服务。保持 `ProtectSystem=strict` 时默认可登录、查看状态和日志，但 `/etc/xboost` 不可写。若确定需要从网页保存，在同一 `[Service]` 下显式添加 `ReadWritePaths=/etc/xboost`，并确认这个专用目录及文件由服务账户控制。原子保存需要在同一目录创建临时文件并替换原文件，因此不能只放开单个文件。避免同时通过 WebUI 与外部工具编辑同一配置文件。
+
+网页保存可热更新服务 IP（含 Akamai）、SRV 屏蔽和 AAAA 过滤。监听、上游、日志级别、Web 端口和密码仍需编辑 YAML 后重启。Web 日志每秒读取最近记录，仅保存当前进程的日志；如需 DNS 查询明细，请设置 `log_level: debug` 后重启。
+
 ## Xbox 主机设置
 
 Xbox 设置 → 常规 → 网络设置 → 高级设置 → DNS 设置 → 手动，主 DNS 填运行 xboost 的机器 IP。

@@ -2,7 +2,9 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -10,15 +12,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"xboost/internal/app"
-)
-
-var (
-	advertiseIP string
-	noDNS       bool
-	noHTTP      bool
+	"xboost/internal/webui"
 )
 
 func newRunCmd() *cobra.Command {
+	var advertiseIP string
+	var noDNS, noHTTP, enableWeb bool
 	cmd := &cobra.Command{
 		Use:   "run",
 		Short: "Run the DNS + HTTP redirect service in the foreground",
@@ -33,16 +32,36 @@ func newRunCmd() *cobra.Command {
 			if noHTTP {
 				cfg.HTTPEnabled = false
 			}
-			var log *slog.Logger
+			var output = os.Stderr
 			if cfg.LogFile != "" {
-				f, ferr := os.OpenFile(cfg.LogFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-				if ferr != nil {
-					return ferr
+				f, err := os.OpenFile(cfg.LogFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+				if err != nil {
+					return err
 				}
 				defer f.Close()
-				log = slog.New(slog.NewTextHandler(f, &slog.HandlerOptions{Level: parseLevel(cfg.LogLevel)}))
-			} else {
-				log = newLogger(cfg.LogLevel)
+				output = f
+			}
+			level := parseLevel(cfg.LogLevel)
+			var handler slog.Handler = slog.NewTextHandler(output, &slog.HandlerOptions{Level: level})
+			var logs *webui.LogBuffer
+			if enableWeb {
+				logs = webui.NewLogBuffer(1000)
+				handler = logs.Wrap(handler, level)
+			}
+			log := slog.New(handler)
+			var listener net.Listener
+			var authority string
+			if enableWeb {
+				var addr string
+				addr, authority, err = prepareWeb(cfg.Web, cfgPathFlag)
+				if err != nil {
+					return err
+				}
+				listener, err = net.Listen("tcp4", addr)
+				if err != nil {
+					return fmt.Errorf("listen for WebUI: %w", err)
+				}
+				defer listener.Close()
 			}
 			runDir := runDirFlag
 			if runDir == "" {
@@ -56,25 +75,42 @@ func newRunCmd() *cobra.Command {
 				return err
 			}
 
-			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 
-			// SIGHUP = hot reload
 			hup := make(chan os.Signal, 1)
 			signal.Notify(hup, syscall.SIGHUP)
+			defer signal.Stop(hup)
 			go func() {
-				for range hup {
-					if err := a.Reload(); err != nil {
-						log.Error("reload failed, keeping previous config", "err", err)
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case <-hup:
+						if err := a.Reload(); err != nil {
+							log.Error("reload failed, keeping previous config", "err", err)
+						}
 					}
 				}
 			}()
 
-			return a.Run(ctx, runDir)
+			if !enableWeb {
+				return a.Run(ctx, runDir)
+			}
+			lan := cfg.Web.Bind == "0.0.0.0"
+			if lan {
+				warnWebExposure(ctx, log, output)
+			}
+			log.Info("WebUI enabled", "address", authority)
+			web := webui.New(a, authority, cfg.Web.Password, lan)
+			web.RegisterLogs(logs)
+			web.RegisterSettings()
+			return runWithWeb(ctx, func(ctx context.Context) error { return a.Run(ctx, runDir) }, func(ctx context.Context) error { return web.Serve(ctx, listener) })
 		},
 	}
 	cmd.Flags().StringVar(&advertiseIP, "advertise-ip", "", "local IP advertised for redirect domains (auto-detected by default)")
 	cmd.Flags().BoolVar(&noDNS, "no-dns", false, "disable the DNS service")
 	cmd.Flags().BoolVar(&noHTTP, "no-http", false, "disable the HTTP redirect service")
+	cmd.Flags().BoolVar(&enableWeb, "web", false, "enable the HTTP management interface")
 	return cmd
 }

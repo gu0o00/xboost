@@ -2,7 +2,7 @@
 
 Xbox 下载加速器 Linux 版——[XboxDownload](https://github.com/skydevil88/XboxDownload) 的 Go 重写。
 
-单二进制、无 GUI（CLI + YAML 配置），为将来的 Web UI 预留了接口。
+单二进制，支持 CLI、YAML 配置与可选的 Web 管理台。
 
 ## 原理
 
@@ -54,11 +54,26 @@ xboost export --service XboxGlobal --ip 192.168.1.10 --format dnsmasq
 
 然后把 Xbox 的 DNS 指向本机即可。自定义域名映射放 `/var/lib/xboost/Host.json`，格式与用法详见 [docs/HOST-JSON.md](docs/HOST-JSON.md)。
 
+## Web 管理台
+
+WebUI 默认关闭。将下列配置加入 `config.yaml`，换成自己的密码，并用 `chmod 600 config.yaml` 限制访问（密码以明文保存在文件中）。
+
+```yaml
+web:
+  bind: "127.0.0.1"
+  port: 29880
+  password: "替换为自己的密码"
+```
+
+运行 `xboost run --config config.yaml --web`，打开 `http://127.0.0.1:29880/`，只输入密码即可登录。总览每 2 秒更新，日志每 1 秒读取（DNS 查询日志需要 `debug`），服务 IP、SRV 和 AAAA 设置保存后立即生效。日志和趋势不会持久保存。
+
+在可信局域网访问时可将 `web.bind` 设为 `"0.0.0.0"`，并将 `web.host` 设为浏览器使用的 LAN IP 或主机名（不含端口）。WebUI 仅使用 HTTP，凭据可被网络监听者截获；**不要直接暴露到公网**。局域网防火墙和 systemd 配置见[部署说明](deploy/README.md#web-管理台)。
+
 ## 命令一览
 
 | 命令 | 作用 |
 |---|---|
-| `run` | 前台运行 DNS + HTTP 跳转服务（SIGHUP 热重载） |
+| `run` | 前台运行 DNS + HTTP 跳转服务（SIGHUP 热重载）；`--web` 启用管理台 |
 | `speedtest` | IP 测速（ICMP ping + Range 下载），`--apply` 写回配置 |
 | `status` | 运行状态/计数器 |
 | `refresh` | 从镜像刷新 IP 库 |

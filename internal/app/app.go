@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -35,14 +36,15 @@ type Status struct {
 
 // App owns the servers and the snapshot pointer.
 type App struct {
-	cfgPath string
-	cfg     *config.Config
-	snap    atomic.Pointer[dnssrv.Snapshot]
-	dns     *dnssrv.Server
-	http    *redir.Server
-	log     *slog.Logger
-	localIP net.IP
-	start   time.Time
+	cfgPath  string
+	configMu sync.Mutex
+	cfg      *config.Config
+	snap     atomic.Pointer[dnssrv.Snapshot]
+	dns      *dnssrv.Server
+	http     *redir.Server
+	log      *slog.Logger
+	localIP  net.IP
+	start    time.Time
 }
 
 // New constructs the app and the servers from the loaded config.
@@ -100,6 +102,12 @@ func (a *App) Snapshot() *dnssrv.Snapshot { return a.snap.Load() }
 // Reload re-reads the config and Host.json and swaps the snapshot atomically;
 // on failure the old snapshot keeps serving.
 func (a *App) Reload() error {
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
+	return a.reload()
+}
+
+func (a *App) reload() error {
 	cfg, err := config.Load(a.cfgPath)
 	if err != nil {
 		return err
@@ -108,11 +116,11 @@ func (a *App) Reload() error {
 	if err != nil {
 		return err
 	}
-	a.cfg = cfg
-	a.snap.Store(snap)
-	if a.http != nil {
+	if a.http != nil && a.cfg.Region != cfg.Region {
 		a.http.Region = cfg.Region
 	}
+	a.cfg = cfg
+	a.snap.Store(snap)
 	a.log.Info("reloaded", "hosts_v4", len(snap.IPv4Exact), "hosts_v6", len(snap.IPv6Exact))
 	return nil
 }
@@ -120,6 +128,9 @@ func (a *App) Reload() error {
 // Run starts all servers and blocks until ctx is done, writing the pidfile
 // and heartbeat status.
 func (a *App) Run(ctx context.Context, runDir string) error {
+	a.configMu.Lock()
+	cfg := a.cfg
+	a.configMu.Unlock()
 	if err := os.MkdirAll(runDir, 0o755); err != nil {
 		return fmt.Errorf("create run dir: %w", err)
 	}
@@ -134,7 +145,7 @@ func (a *App) Run(ctx context.Context, runDir string) error {
 		go func() { errCh <- a.dns.ListenAndServe(ctx) }()
 	}
 	if a.http != nil {
-		go func() { errCh <- a.http.ListenAndServe(ctx, a.cfg.ListeningIP, a.cfg.HTTPPort) }()
+		go func() { errCh <- a.http.ListenAndServe(ctx, cfg.ListeningIP, cfg.HTTPPort) }()
 	}
 
 	statusPath := runDir + "/xboost.status.json"
@@ -152,8 +163,8 @@ func (a *App) Run(ctx context.Context, runDir string) error {
 	}()
 
 	a.log.Info("xboost running",
-		"dns", a.cfg.DNSEnabled, "http", a.cfg.HTTPEnabled,
-		"local_ip", a.localIP.String(), "region", a.cfg.Region)
+		"dns", cfg.DNSEnabled, "http", cfg.HTTPEnabled,
+		"local_ip", a.localIP.String(), "region", cfg.Region)
 
 	select {
 	case <-ctx.Done():
@@ -190,6 +201,8 @@ func (a *App) Status() Status {
 // ApplyServiceIP sets a service IP override in the config file and reloads
 // the running app (used by speedtest --apply and the future web UI).
 func (a *App) ApplyServiceIP(key, ip string) error {
+	a.configMu.Lock()
+	defer a.configMu.Unlock()
 	cfg, err := config.Load(a.cfgPath)
 	if err != nil {
 		return err
@@ -201,7 +214,7 @@ func (a *App) ApplyServiceIP(key, ip string) error {
 	if err := cfg.Save(a.cfgPath); err != nil {
 		return err
 	}
-	return a.Reload()
+	return a.reload()
 }
 
 // detectLocalIP finds the outbound interface IP (UDP dial trick).

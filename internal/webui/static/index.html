@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>xboost 管理台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell masthead">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">X</span><strong>xboost</strong><span class="brand-label">管理台</span></div>
+      <button id="logout" type="button" class="quiet" hidden>退出登录</button>
+    </div>
+  </header>
+  <main class="shell">
+    <section id="login-view" class="panel sign-in" aria-labelledby="login-title">
+      <p class="eyebrow">XBOOST 管理</p>
+      <h1 id="login-title">登录管理台</h1>
+      <p class="muted">输入 xboost 配置文件中设置的 Web 密码。</p>
+      {{if .}}<p class="notice">此连接使用 HTTP，凭据可能被截获。请仅在可信网络使用。</p>{{end}}
+      <form id="login-form" method="post">
+        <label for="password">Web 密码</label>
+        <input id="password" type="password" autocomplete="off" required>
+        <button id="login-submit" type="submit" class="primary">登录</button>
+        <p id="login-message" class="message" role="status"></p>
+      </form>
+    </section>
+    <div id="workspace" hidden>
+      <nav class="navigation" aria-label="管理页面">
+        <button type="button" data-page="overview" aria-current="page">总览</button>
+        <button type="button" data-page="logs">实时日志</button>
+        <button type="button" data-page="settings">配置</button>
+      </nav>
+      <section id="overview" aria-labelledby="overview-title">
+        <div class="page-heading">
+          <div><p class="eyebrow">运行监控</p><h1 id="overview-title">总览</h1></div>
+          <p id="freshness" class="message" role="status"></p>
+        </div>
+        <div class="overview-grid">
+          <section class="panel">
+            <h2>服务状态</h2>
+            <dl class="facts" id="facts"></dl>
+          </section>
+          <section class="panel">
+            <h2>本次运行累计</h2>
+            <dl class="counters" id="counters"></dl>
+          </section>
+        </div>
+        <section class="panel trend-panel" aria-labelledby="trend-title">
+          <div class="panel-heading">
+            <div><h2 id="trend-title">速率趋势</h2><p class="muted">最近 15 分钟 · 次/秒</p></div>
+            <label>指标 <select id="metric"></select></label>
+          </div>
+          <p id="trend-empty" class="muted">积累两个连续样本后显示速率。</p>
+          <svg id="plot" viewBox="0 0 640 192" role="img" aria-label="所选指标的速率趋势" hidden></svg>
+          <div id="chart-control" class="chart-control" hidden>
+            <label for="chart-point">查看数据点</label>
+            <input id="chart-point" type="range" min="0" max="0" value="0">
+            <output id="chart-value" for="chart-point"></output>
+          </div>
+          <details id="trend-details" hidden>
+            <summary>查看趋势数据表</summary>
+            <div class="table-scroll"><table><thead><tr><th scope="col">采样时间</th><th scope="col">速率（次/秒）</th></tr></thead><tbody id="trend-rows"></tbody></table></div>
+          </details>
+        </section>
+      </section>
+      <section id="logs" hidden aria-labelledby="logs-title">
+        <div class="page-heading"><div><p class="eyebrow">运行监控</p><h1 id="logs-title">实时日志</h1></div></div>
+        <section class="panel" aria-label="日志记录">
+          <div class="toolbar">
+            <label>级别 <select id="log-level"><option value="">全部</option><option>DEBUG</option><option>INFO</option><option>WARN</option><option>ERROR</option></select></label>
+            <label>过滤 <input id="log-search" type="search" placeholder="消息或属性"></label>
+            <button type="button" id="log-pause" class="quiet">暂停更新</button>
+          </div>
+          <p id="log-state" class="message" role="status">等待日志</p>
+          <p id="log-gap" class="notice" role="status" hidden>部分日志已丢失：缓冲区覆盖或进程重启。</p>
+          <div class="log-scroll">
+            <table class="log-table"><thead><tr><th scope="col">时间</th><th scope="col">级别</th><th scope="col">消息与属性</th></tr></thead><tbody id="log-rows"></tbody></table>
+          </div>
+        </section>
+      </section>
+      <section id="settings" hidden aria-labelledby="settings-title">
+        <div class="page-heading"><div><p class="eyebrow">映射管理</p><h1 id="settings-title">配置</h1></div></div>
+        <form class="panel settings-form" id="settings-form" method="post">
+          <p>保存后立即影响 DNS 映射，无需重启。IP 留空会清除对应覆盖。</p>
+          <fieldset id="settings-fields" disabled>
+            <legend>服务 IP 覆盖</legend>
+            <div class="setting-grid">
+              <label>XboxGlobal <input data-service="XboxGlobal" type="text" spellcheck="false" autocomplete="off"></label>
+              <label>XboxCn1 <input data-service="XboxCn1" type="text" spellcheck="false" autocomplete="off"></label>
+              <label>XboxCn2 <input data-service="XboxCn2" type="text" spellcheck="false" autocomplete="off"></label>
+              <label>XboxApp <input data-service="XboxApp" type="text" spellcheck="false" autocomplete="off"></label>
+              <label>Akamai CDN IP <input id="akamai-ip" type="text" spellcheck="false" autocomplete="off"></label>
+            </div>
+            <div class="setting-flags">
+              <label><input id="srv-block" type="checkbox"> 屏蔽指定 SRV 记录</label>
+              <label><input id="aaaa-filter" type="checkbox"> 过滤 AAAA 记录</label>
+            </div>
+          </fieldset>
+          <div class="toolbar">
+            <button type="submit" id="settings-save" class="primary" disabled>保存并应用</button>
+            <button type="button" id="settings-reload" class="quiet">重新读取</button>
+          </div>
+          <p id="settings-message" class="message" role="status"></p>
+          <p class="muted setting-help">监听地址、上游 DNS、日志级别和 Web 登录密码请在 YAML 中修改后重启；不要同时用其他工具编辑同一份配置。</p>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
