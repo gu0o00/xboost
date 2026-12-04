@@ -33,6 +33,33 @@ func testApp(t *testing.T) *app.App {
 	return a
 }
 
+func TestEmbeddedBootstrapStylesheet(t *testing.T) {
+	h := New(testApp(t), testAuthority, testPassword, false).Handler()
+	load := func(path, host string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = host
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		return rr
+	}
+	const path = "/bootstrap.min.css"
+	page := load("/", testAuthority)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `rel="stylesheet" href="`+path+`"`) {
+		t.Fatal("login page must load the local Bootstrap stylesheet")
+	}
+	if !strings.Contains(page.Header().Get("Content-Security-Policy"), "style-src 'self';") {
+		t.Fatal("stylesheet policy must remain same-origin")
+	}
+	css := load(path, testAuthority)
+	if css.Code != http.StatusOK || css.Header().Get("Content-Type") != "text/css; charset=utf-8" || !strings.Contains(css.Body.String(), "Bootstrap  v5.3.8") {
+		t.Fatalf("embedded Bootstrap: status %d, Content-Type %q", css.Code, css.Header().Get("Content-Type"))
+	}
+	if got := load(path, "unexpected.invalid"); got.Code != http.StatusForbidden {
+		t.Fatalf("unexpected Host served stylesheet with status %d", got.Code)
+	}
+}
+
 func TestWebBoundary(t *testing.T) {
 	a := testApp(t)
 	h := New(a, testAuthority, testPassword, false).Handler()

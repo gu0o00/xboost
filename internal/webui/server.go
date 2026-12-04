@@ -72,9 +72,12 @@ func (s *Server) Handler() http.Handler {
 		case "/":
 			h.Set("Content-Type", "text/html; charset=utf-8")
 			_ = index.Execute(w, s.warnPlainHTTP)
-		case "/app.js", "/style.css":
-			contentType := "text/javascript; charset=utf-8"
-			if r.URL.Path == "/style.css" {
+		case "/app.js", "/style.css", "/bootstrap.min.css", "/bootstrap.LICENSE.txt":
+			contentType := "text/plain; charset=utf-8"
+			switch r.URL.Path {
+			case "/app.js":
+				contentType = "text/javascript; charset=utf-8"
+			case "/style.css", "/bootstrap.min.css":
 				contentType = "text/css; charset=utf-8"
 			}
 			data, err := assets.ReadFile("static" + r.URL.Path)

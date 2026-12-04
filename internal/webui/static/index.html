@@ -4,170 +4,188 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>xboost 管理台</title>
+  <link rel="stylesheet" href="/bootstrap.min.css">
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
 </head>
-<body>
-  <header class="top">
-    <div class="shell masthead">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">X</span><strong>xboost</strong><span class="brand-label">管理台</span></div>
-      <button id="logout" type="button" class="quiet" hidden>退出登录</button>
+<body class="bg-body-tertiary">
+  <header class="bg-body border-bottom">
+    <div class="container d-flex align-items-center justify-content-between gap-2 py-3">
+      <div class="d-flex align-items-center gap-2">
+        <span class="brand-mark d-inline-grid rounded-3 bg-primary text-white fw-bold" aria-hidden="true">X</span>
+        <strong class="fs-5">xboost</strong><span class="small text-body-secondary border-start ps-2">管理台</span>
+      </div>
+      <button id="logout" type="button" class="btn btn-outline-secondary btn-sm" hidden>退出登录</button>
     </div>
   </header>
-  <main class="shell">
-    <section id="login-view" class="panel sign-in" aria-labelledby="login-title">
-      <p class="eyebrow">XBOOST 管理</p>
-      <h1 id="login-title">登录管理台</h1>
-      <p class="muted">输入 xboost 配置文件中设置的 Web 密码。</p>
-      {{if .}}<p class="notice">此连接使用 HTTP，凭据可能被截获。请仅在可信网络使用。</p>{{end}}
-      <form id="login-form" method="post">
-        <label for="password">Web 密码</label>
-        <input id="password" type="password" autocomplete="off" required>
-        <button id="login-submit" type="submit" class="primary">登录</button>
-        <p id="login-message" class="message" role="status"></p>
-      </form>
+  <main class="container py-4 py-lg-5">
+    <section id="login-view" class="card sign-in mx-auto shadow-sm" aria-labelledby="login-title">
+      <div class="card-body p-4">
+        <p class="eyebrow text-primary-emphasis">XBOOST 管理</p>
+        <h1 id="login-title" class="h3">登录管理台</h1>
+        <p class="text-body-secondary">输入 xboost 配置文件中设置的 Web 密码。</p>
+        {{if .}}<p class="alert alert-warning py-2">此连接使用 HTTP，凭据可能被截获。请仅在可信网络使用。</p>{{end}}
+        <form id="login-form" method="post">
+          <label for="password" class="form-label">Web 密码</label>
+          <input id="password" class="form-control mb-3" type="password" autocomplete="off" required>
+          <button id="login-submit" type="submit" class="btn btn-primary">登录</button>
+          <p id="login-message" class="small text-body-secondary mt-2 mb-0" role="status"></p>
+        </form>
+      </div>
     </section>
     <div id="workspace" hidden>
-      <nav class="navigation" aria-label="管理页面">
-        <button type="button" data-page="overview" aria-current="page">总览</button>
-        <button type="button" data-page="logs">实时日志</button>
-        <button type="button" data-page="speedtest">测速</button>
-        <button type="button" data-page="settings">配置</button>
+      <nav class="nav nav-pills flex-wrap gap-2 mb-4" aria-label="管理页面">
+        <button type="button" class="nav-link active" data-page="overview" aria-current="page">总览</button>
+        <button type="button" class="nav-link" data-page="logs">实时日志</button>
+        <button type="button" class="nav-link" data-page="speedtest">测速</button>
+        <button type="button" class="nav-link" data-page="settings">配置</button>
       </nav>
       <section id="overview" aria-labelledby="overview-title">
-        <div class="page-heading">
-          <div><p class="eyebrow">运行监控</p><h1 id="overview-title">总览</h1></div>
-          <p id="freshness" class="message" role="status"></p>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+          <div><p class="eyebrow text-primary-emphasis">运行监控</p><h1 id="overview-title" class="h2 mb-0">总览</h1></div>
+          <p id="freshness" class="text-body-secondary small mb-0" role="status"></p>
         </div>
-        <div class="overview-grid">
-          <section class="panel">
-            <h2>服务状态</h2>
-            <dl class="facts" id="facts"></dl>
-          </section>
-          <section class="panel">
-            <h2>本次运行累计</h2>
-            <dl class="counters" id="counters"></dl>
-          </section>
-        </div>
-        <section class="panel trend-panel" aria-labelledby="trend-title">
-          <div class="panel-heading">
-            <div><h2 id="trend-title">速率趋势</h2><p class="muted">最近 15 分钟 · 次/秒</p></div>
-            <label>指标 <select id="metric"></select></label>
+        <div class="row g-3 mb-3">
+          <div class="col-12 col-lg-4">
+            <section class="card h-100"><div class="card-body">
+              <h2 class="h5">服务状态</h2>
+              <dl class="facts mb-0" id="facts"></dl>
+            </div></section>
           </div>
-          <p id="trend-empty" class="muted">积累两个连续样本后显示速率。</p>
+          <div class="col-12 col-lg-8">
+            <section class="card h-100"><div class="card-body">
+              <h2 class="h5">本次运行累计</h2>
+              <dl class="counters row row-cols-2 row-cols-sm-3 row-cols-xl-4 g-2 mb-0" id="counters"></dl>
+            </div></section>
+          </div>
+        </div>
+        <section class="card" aria-labelledby="trend-title"><div class="card-body">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div><h2 id="trend-title" class="h5 mb-0">速率趋势</h2><p class="text-body-secondary small mb-0">最近 15 分钟 · 次/秒</p></div>
+            <label class="d-flex align-items-center gap-2 text-nowrap">指标 <select id="metric" class="form-select form-select-sm"></select></label>
+          </div>
+          <p id="trend-empty" class="text-body-secondary mt-3 mb-0">积累两个连续样本后显示速率。</p>
           <svg id="plot" viewBox="0 0 640 192" role="img" aria-label="所选指标的速率趋势" hidden></svg>
-          <div id="chart-control" class="chart-control" hidden>
+          <div id="chart-control" class="d-flex align-items-center flex-wrap gap-2 small" hidden>
             <label for="chart-point">查看数据点</label>
-            <input id="chart-point" type="range" min="0" max="0" value="0">
+            <input id="chart-point" class="form-range w-auto" type="range" min="0" max="0" value="0">
             <output id="chart-value" for="chart-point"></output>
           </div>
-          <details id="trend-details" hidden>
+          <details id="trend-details" class="mt-2" hidden>
             <summary>查看趋势数据表</summary>
-            <div class="table-scroll"><table><thead><tr><th scope="col">采样时间</th><th scope="col">速率（次/秒）</th></tr></thead><tbody id="trend-rows"></tbody></table></div>
+            <div class="table-responsive table-scroll mt-2"><table class="table table-sm mb-0"><thead><tr><th scope="col">采样时间</th><th scope="col">速率（次/秒）</th></tr></thead><tbody id="trend-rows"></tbody></table></div>
           </details>
-        </section>
+        </div></section>
       </section>
       <section id="logs" hidden aria-labelledby="logs-title">
-        <div class="page-heading"><div><p class="eyebrow">运行监控</p><h1 id="logs-title">实时日志</h1></div></div>
-        <section class="panel" aria-label="日志记录">
-          <div class="toolbar">
-            <label>级别 <select id="log-level"><option value="">全部</option><option>DEBUG</option><option>INFO</option><option>WARN</option><option>ERROR</option></select></label>
-            <label>过滤 <input id="log-search" type="search" placeholder="消息或属性"></label>
-            <button type="button" id="log-pause" class="quiet">暂停更新</button>
+        <div class="mb-3"><p class="eyebrow text-primary-emphasis">运行监控</p><h1 id="logs-title" class="h2 mb-0">实时日志</h1></div>
+        <section class="card" aria-label="日志记录"><div class="card-body">
+          <div class="row g-2 align-items-end mb-3">
+            <label class="col-auto">级别 <select id="log-level" class="form-select"><option value="">全部</option><option>DEBUG</option><option>INFO</option><option>WARN</option><option>ERROR</option></select></label>
+            <label class="col-12 col-sm-5 col-lg-4">过滤 <input id="log-search" class="form-control" type="search" placeholder="消息或属性"></label>
+            <div class="col-auto"><button type="button" id="log-pause" class="btn btn-outline-secondary">暂停更新</button></div>
           </div>
-          <p id="log-state" class="message" role="status">等待日志</p>
-          <p id="log-gap" class="notice" role="status" hidden>部分日志已丢失：缓冲区覆盖或进程重启。</p>
-          <div class="log-scroll">
-            <table class="log-table"><thead><tr><th scope="col">时间</th><th scope="col">级别</th><th scope="col">消息与属性</th></tr></thead><tbody id="log-rows"></tbody></table>
+          <p id="log-state" class="text-body-secondary small mb-2" role="status">等待日志</p>
+          <p id="log-gap" class="alert alert-warning py-2" role="status" hidden>部分日志已丢失：缓冲区覆盖或进程重启。</p>
+          <div class="table-responsive log-scroll" tabindex="0" role="region" aria-label="日志列表">
+            <table class="table table-sm table-striped align-top log-table mb-0"><thead class="table-light"><tr><th scope="col">时间</th><th scope="col">级别</th><th scope="col">消息与属性</th></tr></thead><tbody id="log-rows"></tbody></table>
           </div>
-        </section>
+        </div></section>
       </section>
       <section id="speedtest" hidden aria-labelledby="speedtest-title">
-        <div class="page-heading">
-          <div><p class="eyebrow">下载加速</p><h1 id="speedtest-title">CDN 测速</h1></div>
-          <button type="button" class="quiet" id="speedtest-refresh">重新读取</button>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+          <div><p class="eyebrow text-primary-emphasis">下载加速</p><h1 id="speedtest-title" class="h2 mb-0">CDN 测速</h1></div>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="speedtest-refresh">重新读取</button>
         </div>
-        <section class="panel speedtest-controls">
-          <h2>选择测速范围</h2>
-          <p class="muted">测速由运行 xboost 的服务器执行。符合筛选的候选全部测速，不会自动改动配置。</p>
-          <form id="speedtest-form" method="post">
-            <div class="toolbar">
-              <label>服务组 <select id="speedtest-service" disabled></select></label>
-              <label>运营商 <select id="speedtest-carrier" disabled><option value="">全部</option></select></label>
-              <label>地区 <select id="speedtest-region" disabled><option value="">全部</option></select></label>
-              <label>并发数 <input id="speedtest-concurrency" type="number" min="1" max="4" step="1" value="2" required disabled></label>
-              <label>单 IP 超时（秒） <input id="speedtest-timeout" type="number" min="1" max="30" step="1" value="6" required disabled></label>
-              <button type="submit" id="speedtest-start" class="primary" disabled>开始测速</button>
-              <button type="button" id="speedtest-cancel" class="quiet" disabled>取消测速</button>
+        <section class="card mb-3"><div class="card-body">
+          <h2 class="h5">选择测速范围</h2>
+          <p class="text-body-secondary">测速由运行 xboost 的服务器执行。符合筛选的候选全部测速，不会自动改动配置。</p>
+          <form id="speedtest-form" method="post" class="mb-3">
+            <div class="row g-2 align-items-end mb-3">
+              <label class="col-12 col-md-4">服务组 <select id="speedtest-service" class="form-select" disabled></select></label>
+              <label class="col-6 col-md-2">运营商 <select id="speedtest-carrier" class="form-select" disabled><option value="">全部</option></select></label>
+              <label class="col-6 col-md-2">地区 <select id="speedtest-region" class="form-select" disabled><option value="">全部</option></select></label>
+              <label class="col-6 col-md-2">并发数 <input id="speedtest-concurrency" class="form-control" type="number" min="1" max="4" step="1" value="2" required disabled></label>
+              <label class="col-6 col-md-2">单 IP 超时（秒） <input id="speedtest-timeout" class="form-control" type="number" min="1" max="30" step="1" value="6" required disabled></label>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="submit" id="speedtest-start" class="btn btn-primary" disabled>开始测速</button>
+              <button type="button" id="speedtest-cancel" class="btn btn-outline-secondary" disabled>取消测速</button>
             </div>
           </form>
-          <p id="speedtest-source" class="message"></p>
-          <p id="speedtest-preview" class="message" role="status"></p>
+          <p id="speedtest-source" class="small text-body-secondary mb-1"></p>
+          <p id="speedtest-preview" class="small text-body-secondary mb-0" role="status"></p>
           <div id="speedtest-domains"></div>
-        </section>
-        <section class="panel speedtest-report" aria-labelledby="speedtest-report-title">
-          <h2 id="speedtest-report-title">最近一轮结果</h2>
-          <p id="speedtest-state" class="message" role="status">暂无测速结果。</p>
-          <progress id="speedtest-progress" class="speedtest-progress" max="1" value="0" aria-label="测速完成进度" hidden></progress>
-          <p id="speedtest-counts" class="muted"></p>
-          <div id="speedtest-running" class="speedtest-running" hidden><span>进行中的 IP</span><ul id="speedtest-active"></ul></div>
-          <p id="speedtest-message" class="message" role="status"></p>
-          <div id="speedtest-result-table" class="table-scroll" tabindex="0" role="region" aria-label="测速结果" hidden>
-            <table class="speedtest-table">
-              <thead><tr><th scope="col">IP</th><th scope="col">地区</th><th scope="col">速率 (MiB/s)</th><th scope="col">延迟 (ms)</th><th scope="col">TTL</th><th scope="col">下载量 (字节)</th><th scope="col">结果</th><th scope="col">操作</th></tr></thead>
+        </div></section>
+        <section class="card" aria-labelledby="speedtest-report-title"><div class="card-body">
+          <h2 id="speedtest-report-title" class="h5">最近一轮结果</h2>
+          <p id="speedtest-state" class="small text-body-secondary mb-1" role="status">暂无测速结果。</p>
+          <progress id="speedtest-progress" class="speedtest-progress w-100 mb-1" max="1" value="0" aria-label="测速完成进度" hidden></progress>
+          <p id="speedtest-counts" class="small text-body-secondary mb-0"></p>
+          <div id="speedtest-running" class="d-flex flex-wrap align-items-center gap-2 mt-2 small" hidden><span>进行中的 IP</span><ul id="speedtest-active" class="d-flex flex-wrap gap-2 list-unstyled mb-0"></ul></div>
+          <p id="speedtest-message" class="small text-body-secondary mb-0 mt-1" role="status"></p>
+          <div id="speedtest-result-table" class="table-responsive log-scroll mt-2" tabindex="0" role="region" aria-label="测速结果" hidden>
+            <table class="table table-sm table-striped align-middle speedtest-table mb-0">
+              <thead class="table-light"><tr><th scope="col">IP</th><th scope="col">地区</th><th scope="col">速率 (MiB/s)</th><th scope="col">延迟 (ms)</th><th scope="col">TTL</th><th scope="col">下载量 (字节)</th><th scope="col">结果</th><th scope="col">操作</th></tr></thead>
               <tbody id="speedtest-results"></tbody>
             </table>
           </div>
-        </section>
-        <dialog id="speedtest-start-dialog" aria-labelledby="speedtest-start-title">
-          <h2 id="speedtest-start-title">确认开始全量测速</h2>
+        </div></section>
+        <dialog id="speedtest-start-dialog" class="confirm-dialog bg-body text-body border rounded-3 shadow p-4" aria-labelledby="speedtest-start-title">
+          <h2 id="speedtest-start-title" class="h5">确认开始全量测速</h2>
           <p id="speedtest-start-summary"></p>
-          <div class="toolbar">
-            <button type="button" class="quiet" id="speedtest-start-back" autofocus>返回</button>
-            <button type="button" class="primary" id="speedtest-start-confirm">确认开始</button>
+          <div class="d-flex flex-wrap justify-content-end gap-2">
+            <button type="button" class="btn btn-outline-secondary" id="speedtest-start-back" autofocus>返回</button>
+            <button type="button" class="btn btn-primary" id="speedtest-start-confirm">确认开始</button>
           </div>
         </dialog>
-        <dialog id="speedtest-confirm" aria-labelledby="speedtest-confirm-title">
-          <h2 id="speedtest-confirm-title">应用测速结果</h2>
-          <p id="speedtest-confirm-value"></p>
-          <p class="muted">只修改此服务组的显式 IP 覆盖，保存后立即生效。</p>
-          <div class="toolbar">
-            <button type="button" id="speedtest-confirm-cancel" class="quiet" autofocus>返回</button>
-            <button type="button" id="speedtest-confirm-apply" class="primary">确认应用</button>
+        <dialog id="speedtest-confirm" class="confirm-dialog bg-body text-body border rounded-3 shadow p-4" aria-labelledby="speedtest-confirm-title">
+          <h2 id="speedtest-confirm-title" class="h5">应用测速结果</h2>
+          <p id="speedtest-confirm-value" class="mb-2"></p>
+          <p class="small text-body-secondary">只修改此服务组的显式 IP 覆盖，保存后立即生效。</p>
+          <div class="d-flex flex-wrap justify-content-end gap-2">
+            <button type="button" class="btn btn-outline-secondary" id="speedtest-confirm-cancel" autofocus>返回</button>
+            <button type="button" class="btn btn-primary" id="speedtest-confirm-apply">确认应用</button>
           </div>
         </dialog>
       </section>
       <section id="settings" hidden aria-labelledby="settings-title">
-        <div class="page-heading"><div><p class="eyebrow">映射管理</p><h1 id="settings-title">配置</h1></div></div>
-        <form class="panel settings-form" id="settings-form" method="post">
-          <p>保存后立即影响 DNS 映射，无需重启。IP 留空会清除对应覆盖。</p>
-          <fieldset id="settings-fields" disabled>
-            <legend>服务 IP 覆盖</legend>
-            <div class="setting-grid">
-              <label>XboxGlobal <input data-service="XboxGlobal" type="text" spellcheck="false" autocomplete="off"></label>
-              <label>XboxCn1 <input data-service="XboxCn1" type="text" spellcheck="false" autocomplete="off"></label>
-              <label>XboxCn2 <input data-service="XboxCn2" type="text" spellcheck="false" autocomplete="off"></label>
-              <label>XboxApp <input data-service="XboxApp" type="text" spellcheck="false" autocomplete="off"></label>
-              <label>Akamai CDN IP <input id="akamai-ip" type="text" spellcheck="false" autocomplete="off"></label>
-            </div>
-            <div class="setting-flags">
-              <label><input id="srv-block" type="checkbox"> 屏蔽指定 SRV 记录</label>
-              <label><input id="aaaa-filter" type="checkbox"> 过滤 AAAA 记录</label>
-            </div>
-          </fieldset>
-          <div class="toolbar">
-            <button type="submit" id="settings-save" class="primary" disabled>保存并应用</button>
-            <button type="button" id="settings-reload" class="quiet">重新读取</button>
+        <div class="mb-3"><p class="eyebrow text-primary-emphasis">映射管理</p><h1 id="settings-title" class="h2 mb-0">配置</h1></div>
+        <div class="row g-3 align-items-start">
+          <div class="col-12 col-lg-8">
+            <form class="card" id="settings-form" method="post"><div class="card-body">
+              <p>保存后立即影响 DNS 映射，无需重启。IP 留空会清除对应覆盖。</p>
+              <fieldset id="settings-fields" class="mb-3" disabled>
+                <legend class="h5">服务 IP 覆盖</legend>
+                <div class="setting-grid row g-3">
+                  <label class="col-12 col-sm-6">XboxGlobal <input data-service="XboxGlobal" class="form-control" type="text" spellcheck="false" autocomplete="off"></label>
+                  <label class="col-12 col-sm-6">XboxCn1 <input data-service="XboxCn1" class="form-control" type="text" spellcheck="false" autocomplete="off"></label>
+                  <label class="col-12 col-sm-6">XboxCn2 <input data-service="XboxCn2" class="form-control" type="text" spellcheck="false" autocomplete="off"></label>
+                  <label class="col-12 col-sm-6">XboxApp <input data-service="XboxApp" class="form-control" type="text" spellcheck="false" autocomplete="off"></label>
+                  <label class="col-12 col-sm-6">Akamai CDN IP <input id="akamai-ip" class="form-control" type="text" spellcheck="false" autocomplete="off"></label>
+                </div>
+                <div class="d-flex flex-wrap gap-3 mt-3">
+                  <label class="form-check mb-0"><input id="srv-block" class="form-check-input" type="checkbox"> 屏蔽指定 SRV 记录</label>
+                  <label class="form-check mb-0"><input id="aaaa-filter" class="form-check-input" type="checkbox"> 过滤 AAAA 记录</label>
+                </div>
+              </fieldset>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="submit" id="settings-save" class="btn btn-primary" disabled>保存并应用</button>
+                <button type="button" id="settings-reload" class="btn btn-outline-secondary">重新读取</button>
+              </div>
+              <p id="settings-message" class="small text-body-secondary mt-2 mb-0" role="status"></p>
+              <p class="small text-body-secondary mt-3 mb-0">监听地址、上游 DNS、日志级别和 Web 登录密码请在 YAML 中修改后重启；不要同时用其他工具编辑同一份配置。</p>
+            </div></form>
           </div>
-          <p id="settings-message" class="message" role="status"></p>
-          <p class="muted setting-help">监听地址、上游 DNS、日志级别和 Web 登录密码请在 YAML 中修改后重启；不要同时用其他工具编辑同一份配置。</p>
-        </form>
-        <section class="panel service-directory" aria-labelledby="service-directory-title">
-          <h2 id="service-directory-title">服务组与域名</h2>
-          <p class="muted">下列为内置规则，实际应答也可能受当前配置及 Host.json 影响。</p>
-          <p id="service-directory-message" class="message" role="status"></p>
-          <div id="service-directory"></div>
-        </section>
+          <div class="col-12 col-lg-4">
+            <section class="card" aria-labelledby="service-directory-title"><div class="card-body">
+              <h2 id="service-directory-title" class="h5">服务组与域名</h2>
+              <p class="small text-body-secondary mb-2">下列为内置规则，实际应答也可能受当前配置及 Host.json 影响。</p>
+              <p id="service-directory-message" class="small text-body-secondary mb-0" role="status"></p>
+              <div id="service-directory"></div>
+            </div></section>
+          </div>
+        </div>
       </section>
     </div>
   </main>

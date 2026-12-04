@@ -1,6 +1,10 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
+const darkMode = matchMedia('(prefers-color-scheme: dark)');
+const syncTheme = () => { document.documentElement.dataset.bsTheme = darkMode.matches ? 'dark' : 'light'; };
+syncTheme();
+darkMode.addEventListener('change', syncTheme);
 const metrics = [
   ['dns_queries_answered', 'DNS 映射应答'], ['dns_relayed', 'DNS 转发应答'],
   ['dns_srv_blocked', 'SRV 空应答'], ['dns_aaaa_filtered', 'AAAA 空应答'],
@@ -124,6 +128,14 @@ function detailList(target, rows) {
     const row = document.createElement('div');
     const name = document.createElement('dt');
     const field = document.createElement('dd');
+    name.className = 'small text-body-secondary';
+    field.className = 'mb-0';
+    if (target === 'counters') {
+      name.classList.add('bg-body-tertiary', 'rounded-top', 'px-2', 'pt-2');
+      field.classList.add('bg-body-tertiary', 'rounded-bottom', 'px-2', 'pb-2', 'fs-5', 'fw-semibold');
+    } else {
+      row.className = 'd-flex flex-wrap justify-content-between gap-2 py-2';
+    }
     name.textContent = label;
     field.textContent = value;
     row.append(name, field);
@@ -259,6 +271,7 @@ function showPage(name) {
   for (const button of document.querySelectorAll('[data-page]')) {
     const active = button.dataset.page === name;
     $(button.dataset.page).hidden = !active;
+    button.classList.toggle('active', active);
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
@@ -681,6 +694,7 @@ function updateSpeedtestJob(view, job) {
   $('speedtest-running').hidden = !job?.active.length;
   $('speedtest-active').replaceChildren(...(job?.active || []).map(probe => {
     const item = document.createElement('li');
+    item.className = 'badge text-bg-secondary font-monospace';
     item.textContent = probe.ip;
     return item;
   }));
@@ -715,6 +729,7 @@ function speedtestResultElement(job, result) {
   if (job.state === 'completed' && !result.error) {
     const button = action.appendChild(document.createElement('button'));
     button.type = 'button';
+    button.className = 'btn btn-outline-primary btn-sm';
     button.textContent = '应用';
     button.setAttribute('aria-label', `应用 ${result.ip} 到 ${job.service}`);
     button.addEventListener('click', () => previewSpeedtestApply(job, result));
