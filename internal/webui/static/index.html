@@ -95,8 +95,14 @@
       <section id="speedtest" hidden aria-labelledby="speedtest-title">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
           <div><p class="eyebrow text-primary-emphasis">下载加速</p><h1 id="speedtest-title" class="h2 mb-0">CDN 测速</h1></div>
-          <button type="button" class="btn btn-outline-secondary btn-sm" id="speedtest-refresh">重新读取</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="speedtest-refresh">更新 IP 列表</button>
         </div>
+        <section id="ip-refresh-panel" class="card mb-3" aria-label="IP 列表更新" hidden>
+          <div class="card-body">
+            <progress id="ip-refresh-progress" class="speedtest-progress w-100" max="1" value="0" aria-label="IP 列表更新进度" hidden></progress>
+            <p id="ip-refresh-status" class="small mb-0" role="status"></p>
+          </div>
+        </section>
         <section class="card mb-3"><div class="card-body">
           <h2 class="h5">选择测速范围</h2>
           <p class="text-body-secondary">测速由运行 xboost 的服务器执行。符合筛选的候选全部测速，不会自动改动配置。</p>

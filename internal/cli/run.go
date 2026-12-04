@@ -108,6 +108,7 @@ func newRunCmd() *cobra.Command {
 			web.RegisterServices()
 			return runWithWeb(ctx, func(ctx context.Context) error { return a.Run(ctx, runDir) }, func(ctx context.Context) error {
 				web.RegisterSpeedtests(ctx, cfg.DataDir)
+				web.RegisterIPRefresh(ctx, cfg.DataDir)
 				return web.Serve(ctx, listener)
 			})
 		},

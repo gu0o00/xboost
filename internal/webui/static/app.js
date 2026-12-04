@@ -538,6 +538,11 @@ function speedtestActive(job) {
 
 function resetSpeedtest(current) {
   clearTimeout(current?.speedtest?.timer);
+  clearTimeout(current?.speedtest?.ipRefreshTimer);
+  $('ip-refresh-panel').hidden = true;
+  $('ip-refresh-progress').hidden = true;
+  $('ip-refresh-status').textContent = '';
+  $('speedtest-refresh').disabled = false;
   $('speedtest-confirm').close();
   $('speedtest-start-dialog').close();
   $('speedtest-start-summary').textContent = '';
@@ -621,7 +626,12 @@ async function showSpeedtestPage(show) {
   const view = speedtestView(current);
   view.visit++;
   clearTimeout(view.timer);
-  if (!show) return;
+  clearTimeout(view.ipRefreshTimer);
+  if (!show) {
+    view.ipRefreshRead = null;
+    return;
+  }
+  readIPRefresh(current);
   refreshSpeedtest(current);
   if (view.catalog) {
     previewSpeedtestCandidates(current);
@@ -637,7 +647,7 @@ async function showSpeedtestPage(show) {
     renderSpeedtestSelection(view);
     if (page === 'speedtest') previewSpeedtestCandidates(current);
   } catch {
-    if (session === current && page === 'speedtest') $('speedtest-message').textContent = '服务说明读取失败，请重新读取。';
+    if (session === current && page === 'speedtest') $('speedtest-message').textContent = '服务说明读取失败，请切换页面后重试。';
   }
 }
 
@@ -795,7 +805,68 @@ for (const filter of ['service', 'carrier', 'region']) {
     previewSpeedtestCandidates(session);
   });
 }
-$('speedtest-refresh').addEventListener('click', () => showSpeedtestPage(true));
+function renderIPRefresh(status) {
+  const progress = $('ip-refresh-progress');
+  progress.hidden = !status.running && status.total === 0;
+  progress.max = status.total || 1;
+  if (status.running && !status.total) progress.removeAttribute('value');
+  else progress.value = status.processed ?? 0;
+  $('speedtest-refresh').disabled = status.running;
+  $('ip-refresh-panel').hidden = !status.running && !status.total && !status.error;
+  const state = status.running ? '正在更新' : status.error ? '更新失败' : status.failed ? '更新完成（部分失败）' : '更新完成';
+  const counts = status.total ? ` · 已处理 ${status.processed} / ${status.total} · 成功 ${status.updated} · 失败 ${status.failed}` : '';
+  const issue = status.error && !status.total ? '，请检查 IP 库目录权限或网络连接' : status.failed ? '；失败的列表保留原版本' : '';
+  $('ip-refresh-status').textContent = state + counts + (status.file ? ` · 正在处理 ${status.file}` : '') + issue;
+}
+
+async function readIPRefresh(current) {
+  const view = speedtestView(current);
+  if (view.ipRefreshStarting || page !== 'speedtest') return;
+  clearTimeout(view.ipRefreshTimer);
+  const request = {};
+  view.ipRefreshRead = request;
+  const visible = () => session === current && page === 'speedtest' && view.ipRefreshRead === request;
+  try {
+    const response = await api('ip-refresh', {}, current);
+    if (!response.ok) throw new Error('refresh status unavailable');
+    const status = await response.json();
+    if (!visible()) return;
+    const finished = view.ipRefreshing && !status.running;
+    view.ipRefreshing = status.running;
+    renderIPRefresh(status);
+    if (finished && view.catalog) previewSpeedtestCandidates(current);
+  } catch {
+    if (!visible()) return;
+    $('ip-refresh-panel').hidden = false;
+    $('ip-refresh-status').textContent = '暂时无法读取更新进度。';
+  } finally {
+    if (visible() && view.ipRefreshing) view.ipRefreshTimer = setTimeout(() => readIPRefresh(current), 1000);
+  }
+}
+
+$('speedtest-refresh').addEventListener('click', async () => {
+  const current = session;
+  if (!current) return;
+  const view = speedtestView(current);
+  if (view.ipRefreshStarting || view.ipRefreshing) return;
+  view.ipRefreshStarting = true;
+  view.ipRefreshRead = null;
+  clearTimeout(view.ipRefreshTimer);
+  renderIPRefresh({running: true, total: 0});
+  try {
+    const response = await api('ip-refresh', {method: 'POST'}, current);
+    if (response.status !== 202 && response.status !== 409) throw new Error('refresh start rejected');
+    if (session === current) view.ipRefreshing = true;
+  } catch {
+    if (session === current) {
+      renderIPRefresh({running: false, total: 0, error: 'refresh_failed'});
+      $('ip-refresh-status').textContent = '未能确认更新已开始，请重试。';
+    }
+  } finally {
+    view.ipRefreshStarting = false;
+    if (session === current && view.ipRefreshing) readIPRefresh(current);
+  }
+});
 $('speedtest-form').addEventListener('submit', event => {
   event.preventDefault();
   if (!session || $('speedtest-start').disabled) return;

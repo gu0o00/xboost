@@ -85,7 +85,7 @@ func (s *Server) registerSpeedtests(jobs *speedtestJobs) {
 			MaxBodyBytes int64 `json:"max_body_bytes"`
 		}{len(entries), int64(len(entries)) * speedtestMaxBytes})
 	})
-	s.api.HandleFunc("POST /api/v1/speedtests", s.speedtestWrite(func(w http.ResponseWriter, r *http.Request) {
+	s.api.HandleFunc("POST /api/v1/speedtests", s.sameOriginWrite(func(w http.ResponseWriter, r *http.Request) {
 		fields, ok := readSpeedtestBody(w, r)
 		if !ok {
 			return
@@ -130,7 +130,7 @@ func (s *Server) registerSpeedtests(jobs *speedtestJobs) {
 		}
 		writeSpeedtestJob(w, http.StatusAccepted, job)
 	}))
-	s.api.HandleFunc("DELETE /api/v1/speedtests/{id}", s.speedtestWrite(func(w http.ResponseWriter, r *http.Request) {
+	s.api.HandleFunc("DELETE /api/v1/speedtests/{id}", s.sameOriginWrite(func(w http.ResponseWriter, r *http.Request) {
 		switch err := jobs.cancel(r.PathValue("id")); {
 		case errors.Is(err, errJobNotFound):
 			writeAPIError(w, http.StatusNotFound, "job_not_found")
@@ -140,7 +140,7 @@ func (s *Server) registerSpeedtests(jobs *speedtestJobs) {
 			w.WriteHeader(http.StatusAccepted)
 		}
 	}))
-	s.api.HandleFunc("POST /api/v1/speedtests/{id}/apply", s.speedtestWrite(func(w http.ResponseWriter, r *http.Request) {
+	s.api.HandleFunc("POST /api/v1/speedtests/{id}/apply", s.sameOriginWrite(func(w http.ResponseWriter, r *http.Request) {
 		s.applySpeedtest(w, r, jobs)
 	}))
 }
@@ -172,7 +172,7 @@ func writeSpeedtestFailure(w http.ResponseWriter, err error) {
 	}
 }
 
-func (s *Server) speedtestWrite(next http.HandlerFunc) http.HandlerFunc {
+func (s *Server) sameOriginWrite(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Values("Origin")
 		if len(origin) != 1 || origin[0] != s.origin {
